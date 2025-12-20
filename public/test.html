@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weather API Test</title>
+    <style>
+        body { 
+            font-family: Arial, sans-serif; 
+            max-width: 800px; 
+            margin: 0 auto; 
+            padding: 20px; 
+            background-color: #f5f5f5;
+        }
+        .container { 
+            background: white; 
+            padding: 20px; 
+            border-radius: 8px; 
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 { color: #333; text-align: center; }
+        .api-section { 
+            margin: 20px 0; 
+            padding: 15px; 
+            border: 1px solid #ddd; 
+            border-radius: 5px;
+        }
+        button { 
+            background: #007bff; 
+            color: white; 
+            border: none; 
+            padding: 10px 20px; 
+            border-radius: 5px; 
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover { background: #0056b3; }
+        select { 
+            padding: 8px; 
+            margin: 5px; 
+            border: 1px solid #ccc; 
+            border-radius: 4px;
+        }
+        pre { 
+            background: #f8f9fa; 
+            padding: 10px; 
+            border-radius: 4px; 
+            overflow-x: auto;
+            white-space: pre-wrap;
+        }
+        .weather-card {
+            background: #e3f2fd;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 8px;
+        }
+        .forecast-item {
+            background: #f0f8ff;
+            padding: 10px;
+            margin: 5px 0;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌤️ Weather API Test Page</h1>
+        
+        <div class="api-section">
+            <h3>1. 取得城市列表</h3>
+            <button onclick="getCities()">取得所有城市</button>
+            <pre id="cities-result"></pre>
+        </div>
+
+        <div class="api-section">
+            <h3>2. 取得特定城市天氣</h3>
+            <select id="city-select">
+                <option value="">請先載入城市列表</option>
+            </select>
+            <button onclick="getCityWeather()">取得天氣</button>
+            <div id="weather-result"></div>
+        </div>
+
+        <div class="api-section">
+            <h3>3. 取得所有天氣數據</h3>
+            <button onclick="getAllWeather()">取得所有天氣數據</button>
+            <pre id="all-weather-result"></pre>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:3001/api/weather';
+
+        async function getCities() {
+            try {
+                const response = await fetch(`${API_BASE}/cities`);
+                const data = await response.json();
+                
+                document.getElementById('cities-result').textContent = 
+                    `找到 ${data.meta.total} 個城市:\n\n` + 
+                    JSON.stringify(data.data.slice(0, 5), null, 2) + 
+                    '\n... (顯示前5個)';
+                
+                // 填充城市選擇器
+                const select = document.getElementById('city-select');
+                select.innerHTML = '<option value="">請選擇城市</option>';
+                data.data.forEach(city => {
+                    const option = document.createElement('option');
+                    option.value = city.value;
+                    option.textContent = city.label;
+                    select.appendChild(option);
+                });
+            } catch (error) {
+                document.getElementById('cities-result').textContent = 
+                    `錯誤: ${error.message}`;
+            }
+        }
+
+        async function getCityWeather() {
+            const citySelect = document.getElementById('city-select');
+            const city = citySelect.value;
+            
+            if (!city) {
+                alert('請先選擇一個城市');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/${encodeURIComponent(city)}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    displayWeatherData(data.data);
+                } else {
+                    document.getElementById('weather-result').innerHTML = 
+                        `<div style="color: red;">錯誤: ${data.error}</div>`;
+                }
+            } catch (error) {
+                document.getElementById('weather-result').innerHTML = 
+                    `<div style="color: red;">錯誤: ${error.message}</div>`;
+            }
+        }
+
+        function displayWeatherData(weather) {
+            const html = `
+                <div class="weather-card">
+                    <h4>📍 ${weather.locationName}</h4>
+                    <p><strong>座標:</strong> ${weather.latitude}, ${weather.longitude}</p>
+                    <p><strong>地理編碼:</strong> ${weather.geocode}</p>
+                    
+                    <h5>📊 未來天氣預報 (${weather.forecast.length} 個時段):</h5>
+                    ${weather.forecast.slice(0, 3).map(forecast => `
+                        <div class="forecast-item">
+                            <strong>⏰ ${new Date(forecast.startTime).toLocaleString('zh-TW')} - ${new Date(forecast.endTime).toLocaleString('zh-TW')}</strong><br>
+                            🌡️ 溫度: ${forecast.temperature}°C (最高: ${forecast.maxTemperature}°C, 最低: ${forecast.minTemperature}°C)<br>
+                            💧 濕度: ${forecast.humidity}%<br>
+                            🌬️ 風: ${forecast.windDirection} ${forecast.windSpeed}m/s<br>
+                            🌧️ 降雨機率: ${forecast.precipitationProbability}%<br>
+                            ☀️ 紫外線: ${forecast.uvIndex} (${forecast.uvLevel})<br>
+                            🌤️ 天氣: ${forecast.weather}<br>
+                            📝 描述: ${forecast.description}
+                        </div>
+                    `).join('')}
+                    ${weather.forecast.length > 3 ? `<p><em>... 還有 ${weather.forecast.length - 3} 個時段</em></p>` : ''}
+                </div>
+            `;
+            document.getElementById('weather-result').innerHTML = html;
+        }
+
+        async function getAllWeather() {
+            try {
+                const response = await fetch(`${API_BASE}`);
+                const data = await response.json();
+                
+                document.getElementById('all-weather-result').textContent = 
+                    `成功取得 ${data.data.length} 個城市的天氣數據\n\n` +
+                    '城市列表:\n' +
+                    data.data.map(w => `- ${w.locationName}`).join('\n');
+            } catch (error) {
+                document.getElementById('all-weather-result').textContent = 
+                    `錯誤: ${error.message}`;
+            }
+        }
+
+        // 頁面載入時自動取得城市列表
+        window.onload = function() {
+            getCities();
+        };
+    </script>
+</body>
+</html>
